@@ -1,0 +1,1154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>电脉 · 昆仑守灯人 · 交互叙事原型</title>
+<style>
+/* ============================================================
+   电脉 · 昆仑守灯人 —— 交互叙事原型 v0.1
+   零依赖，双击即可在 Edge 中打开。
+   新手改动位置：
+   1. 每屏文字：搜索 “const script”
+   2. 选项与属性增减：搜索 “const choiceDefs”
+   3. 演示模式自动选什么：搜索 “const demoPick”
+   4. 演示节奏（每屏停留）：搜索 “const AUTO_DELAY”
+   5. 五章背景图：搜索 “const IMAGE_FILES”
+   6. 三个结局画像：搜索 “const PORTRAIT_MEDIA”
+   7. 选择前停顿时间：搜索 “const CHOICE_DELAY”
+   ============================================================ */
+:root{
+  --bg:#050816;
+  --gold:#d8b45a;
+  --gold-bright:#f0d58a;
+  --text:#f5efe0;
+  --muted:#9aa6c4;
+  --panel:rgba(6,10,24,.76);
+  --line:rgba(216,180,90,.32);
+}
+
+*{ box-sizing:border-box; }
+html,body{ height:100%; }
+body{
+  margin:0;
+  overflow:hidden;
+  background:var(--bg);
+  color:var(--text);
+  font-family:"Songti SC","STSong","SimSun","Noto Serif SC",serif;
+}
+
+#bg{ position:fixed; inset:0; width:100%; height:100%; display:block; z-index:2; }
+#glow{
+  position:fixed; inset:0; pointer-events:none; z-index:0;
+  background:radial-gradient(circle at 30% 25%, rgba(184,115,51,.26), transparent 55%),
+             radial-gradient(circle at 70% 75%, rgba(40,80,110,.22), transparent 60%);
+  transition:background 1.2s ease;
+}
+#scene{ position:fixed; inset:0; z-index:1; pointer-events:none; overflow:hidden; }
+#scene img{
+  position:absolute; inset:0; width:100%; height:100%; object-fit:cover;
+  filter:saturate(.9) contrast(1.03) brightness(1) sepia(.05);
+  opacity:0; transition:opacity 1.1s ease;
+}
+#scene img.show{ opacity:1; }
+#scene img.kenburns{ animation:kenburns 7s ease forwards; }
+@keyframes kenburns{ from{ transform:scale(1.08); } to{ transform:scale(1); } }
+#scene video{
+  position:absolute; inset:0; width:100%; height:100%; object-fit:cover;
+  opacity:0; transition:opacity 1.1s ease;
+}
+#scene video.show{ opacity:1; }
+#scene.hasimg::after{
+  content:''; position:absolute; inset:0; pointer-events:none;
+  background:
+    linear-gradient(180deg, rgba(5,8,22,.38), rgba(5,8,22,.06) 45%, rgba(5,8,22,.58)),
+    radial-gradient(ellipse at center, transparent 55%, rgba(5,8,22,.45) 100%);
+}
+#vignette{
+  position:fixed; inset:0; pointer-events:none; z-index:3;
+  background:radial-gradient(ellipse at center, transparent 48%, rgba(0,0,0,.48) 100%);
+}
+#app{ position:fixed; inset:0; z-index:10; }
+
+.screen{
+  position:absolute; inset:0;
+  display:flex; align-items:center; justify-content:center;
+  opacity:0; pointer-events:none;
+  transition:opacity .7s ease;
+}
+.screen.active{ opacity:1; pointer-events:auto; }
+
+/* ==================== 标题页 ==================== */
+#titleScreen{ flex-direction:column; text-align:center; padding:6vw; }
+.kicker{ font-size:12px; letter-spacing:.45em; color:var(--gold); opacity:.9; }
+h1{
+  margin:20px 0 12px;
+  font-size:clamp(44px,7.5vw,90px);
+  font-weight:400;
+  letter-spacing:.06em;
+  color:var(--text);
+  text-shadow:0 0 36px rgba(216,180,90,.28);
+}
+h1 em{ font-style:normal; color:var(--gold); }
+.subtitle{ margin:0; color:var(--muted); font-size:16px; letter-spacing:.3em; }
+.intro{ margin:30px 0 0; color:#c9d1e6; font-size:17px; line-height:2.1; letter-spacing:.08em; }
+.btns{ display:flex; gap:16px; flex-wrap:wrap; justify-content:center; margin-top:38px; }
+button{
+  font-family:inherit; cursor:pointer;
+  border:1px solid var(--line);
+  background:rgba(216,180,90,.08);
+  color:var(--gold-bright);
+  padding:12px 28px;
+  font-size:15px;
+  letter-spacing:.18em;
+  border-radius:3px;
+  transition:background .3s, box-shadow .3s, transform .3s;
+}
+button:hover{ background:rgba(216,180,90,.18); box-shadow:0 0 26px rgba(216,180,90,.16); transform:translateY(-1px); }
+button.ghost{ color:var(--muted); border-color:rgba(154,166,196,.3); background:rgba(255,255,255,.02); }
+.tip{ position:absolute; bottom:4vh; left:0; right:0; margin:0; color:#5d6884; font-size:12px; letter-spacing:.15em; }
+
+/* ==================== 故事页 ==================== */
+#storyScreen{ flex-direction:column; }
+.topbar{
+  position:absolute; top:4vh; left:6vw; right:6vw;
+  display:flex; align-items:center; gap:18px;
+  font-size:12px; letter-spacing:.25em; color:var(--muted);
+}
+#chapterLabel{ color:var(--gold); white-space:nowrap; }
+#progress{ flex:1; height:2px; background:rgba(255,255,255,.1); overflow:hidden; border-radius:2px; }
+#progressBar{ display:block; width:0; height:100%; background:linear-gradient(90deg,var(--gold),#fff3c4); transition:width .5s ease; }
+#demoBadge{ display:none; color:#ffd27a; border:1px solid rgba(255,210,122,.45); padding:4px 10px; font-size:11px; letter-spacing:.14em; white-space:nowrap; }
+#demoBadge.ended{ border-color:rgba(255,210,122,.8); }
+body.demo #demoBadge{ display:inline-block; }
+body.demo, body.demo *{ cursor:none !important; }
+body.cursor-custom, body.cursor-custom *{ cursor:none !important; }
+#muteBtn{ position:fixed; top:18px; right:18px; z-index:60; width:42px; height:42px; border-radius:50%; border:1px solid rgba(255,210,122,.35); background:rgba(6,10,24,.62); color:var(--gold); font-size:18px; line-height:1; cursor:pointer; backdrop-filter:blur(6px); transition:opacity .2s ease, border-color .2s ease; }
+#muteBtn:hover{ border-color:rgba(255,210,122,.8); }
+#muteBtn.muted{ opacity:.55; }
+body.demo #muteBtn{ opacity:.3; }
+
+.stage{ position:relative; width:min(1500px, 94vw); display:flex; align-items:center; justify-content:center; }
+.textbox{
+  position:relative;
+  width:clamp(620px, 55vw, 1240px);
+  min-height:clamp(300px, 34vh, 520px);
+  max-height:78vh;
+  overflow-y:auto;
+  padding:clamp(26px, 3vw, 50px) clamp(30px, 3.4vw, 64px) clamp(46px, 4.5vw, 72px);
+  background:var(--panel);
+  border:1px solid var(--line);
+  border-radius:4px;
+  box-shadow:0 0 70px rgba(0,0,0,.55), inset 0 0 50px rgba(216,180,90,.03);
+  backdrop-filter:blur(10px);
+  scrollbar-width:thin;
+}
+.textbox.beat{ animation:beatIn .6s ease; }
+@keyframes beatIn{ from{ opacity:.15; transform:translateY(10px); } to{ opacity:1; transform:none; } }
+.textbox.portrait-mode{ background:rgba(6,10,24,.55); }
+.chapter-title{ margin-bottom:clamp(20px, 2vw, 30px); color:var(--gold); font-size:clamp(14px, 1.15vw, 18px); letter-spacing:.35em; }
+.story-text{ min-height:6em; color:var(--text); font-size:clamp(28px, 2.1vw, 52px); line-height:1.9; letter-spacing:.05em; white-space:pre-wrap; }
+.story-text.transition{
+  text-align:center;
+  font-size:clamp(18px,2.1vw,24px);
+  color:#d9c9a3;
+  letter-spacing:.28em;
+  min-height:4em;
+  padding-top:1em;
+}
+.story-text.voice{
+  color:#e9dcbb;
+  border-left:2px solid var(--gold);
+  padding-left:18px;
+}
+.continue-hint{ position:absolute; right:34px; bottom:20px; color:var(--muted); font-size:14px; letter-spacing:.2em; animation:blink 1.8s infinite; }
+@keyframes blink{ 0%,100%{ opacity:.35; } 50%{ opacity:.95; } }
+.hidden{ display:none !important; }
+
+.choices{ display:flex; gap:12px; flex-wrap:wrap; margin-top:28px; }
+.choice{
+  flex:1; min-width:160px;
+  padding:15px 18px;
+  display:flex; flex-direction:column; gap:6px;
+  text-align:left;
+  background:rgba(255,255,255,.03);
+  border:1px solid rgba(216,180,90,.28);
+  color:var(--text);
+  border-radius:4px;
+}
+.choice strong{ font-size:clamp(18px, 1.45vw, 25px); font-weight:400; letter-spacing:.08em; color:var(--gold-bright); }
+.choice small{ color:var(--muted); font-size:clamp(14px, 1.1vw, 17px); letter-spacing:.08em; }
+.choice:hover{ border-color:rgba(216,180,90,.65); }
+.auto-note{ width:100%; margin-top:4px; color:var(--muted); font-size:12px; letter-spacing:.12em; }
+
+.portrait{ width:100%; display:flex; flex-direction:column; gap:14px; margin-top:22px; }
+.bar-row{ display:flex; align-items:center; gap:12px; }
+.bar-label{ width:2.6em; color:var(--muted); font-size:14px; letter-spacing:.12em; }
+.bar-track{ flex:1; height:8px; background:rgba(255,255,255,.08); border-radius:4px; overflow:hidden; }
+.bar-fill{ display:block; height:100%; width:0; border-radius:4px; transition:width 1.2s cubic-bezier(.2,.7,.2,1); }
+.bar-val{ width:2.6em; text-align:right; color:var(--text); font-size:14px; }
+.portrait-title{ margin-top:10px; color:var(--gold-bright); font-size:clamp(19px,2.4vw,26px); letter-spacing:.06em; text-align:center; }
+.portrait-desc{ color:var(--muted); font-size:13px; letter-spacing:.1em; text-align:center; line-height:1.8; }
+.portrait-media{
+  width:100%;
+  height:clamp(170px,28vh,260px);
+  display:flex; align-items:center; justify-content:center;
+  border:1px dashed rgba(216,180,90,.35);
+  border-radius:4px;
+  background:rgba(255,255,255,.02);
+  overflow:hidden;
+  color:var(--muted);
+  font-size:13px;
+  letter-spacing:.15em;
+  margin-bottom:6px;
+}
+.portrait-media img, .portrait-media video{ width:100%; height:100%; object-fit:cover; }
+
+.gallery{ display:flex; gap:12px; margin-top:22px; flex-wrap:wrap; }
+.gallery-card{
+  flex:1; min-width:140px; padding:16px;
+  border:1px solid rgba(255,255,255,.12);
+  border-radius:4px; text-align:center;
+  background:rgba(255,255,255,.02);
+}
+.gallery-card.current{ border-color:var(--gold); box-shadow:0 0 22px rgba(216,180,90,.14); }
+.g-media{
+  height:84px;
+  display:flex; align-items:center; justify-content:center;
+  border:1px dashed rgba(216,180,90,.25);
+  border-radius:3px;
+  margin-bottom:10px;
+  overflow:hidden;
+  color:var(--muted);
+  font-size:11px;
+  letter-spacing:.1em;
+  background:rgba(255,255,255,.02);
+}
+.g-media img, .g-media video{ width:100%; height:100%; object-fit:cover; }
+.g-title{ color:var(--gold-bright); font-size:16px; letter-spacing:.08em; }
+.g-desc{ margin-top:8px; color:var(--muted); font-size:12px; line-height:1.7; letter-spacing:.04em; }
+
+.final-card{ width:100%; padding-top:6px; text-align:center; }
+.final-label{ color:var(--gold); font-size:12px; letter-spacing:.4em; }
+.final-choice{ margin:14px 0 8px; color:var(--gold-bright); font-size:clamp(20px,2.6vw,30px); letter-spacing:.08em; }
+.final-line{ margin-bottom:24px; color:var(--muted); font-size:14px; letter-spacing:.15em; }
+.final-btns{ display:flex; gap:12px; justify-content:center; flex-wrap:wrap; }
+
+.bamboo{
+  position:absolute; right:-110px; top:50%; transform:translateY(-50%);
+  display:flex; gap:9px; opacity:.2; pointer-events:none;
+}
+.bamboo span{
+  width:38px; height:34vh;
+  display:flex; align-items:center; justify-content:center;
+  writing-mode:vertical-rl; text-orientation:upright;
+  font-size:24px; letter-spacing:.2em; color:var(--gold-bright);
+  background:linear-gradient(180deg, rgba(216,180,90,.16), rgba(216,180,90,.04));
+  border:1px solid rgba(216,180,90,.18); border-radius:4px;
+}
+
+.bottombar{ position:absolute; bottom:4vh; left:6vw; right:6vw; display:flex; justify-content:space-between; }
+.small{ padding:6px 12px; font-size:12px; color:var(--muted); border-color:rgba(154,166,196,.22); background:transparent; }
+#exitDemoBtn{ display:none; }
+body.demo #exitDemoBtn{ display:inline-block; }
+
+#cursor{
+  position:fixed; left:50%; top:55%;
+  width:18px; height:18px; margin:-9px 0 0 -9px;
+  border-radius:50%;
+  background:radial-gradient(circle, #fff6d8 0%, #f0d58a 45%, rgba(240,213,138,0) 75%);
+  box-shadow:0 0 16px 4px rgba(240,213,138,.5);
+  pointer-events:none; z-index:9999; opacity:0;
+}
+#cursor.hover{ transform:scale(1.35); }
+#cursor.press{ transform:scale(.6); }
+
+@media (max-width:900px){
+  .bamboo{ display:none; }
+  .textbox{ width:92vw; min-height:40vh; padding:28px 24px 46px; }
+  .topbar{ top:3vh; left:5vw; right:5vw; }
+  .bottombar{ bottom:3vh; left:5vw; right:5vw; }
+}
+</style>
+</head>
+<body data-mood="bronze">
+
+<canvas id="bg"></canvas>
+<audio id="bgm" src="music.mp3" loop preload="auto"></audio>
+<button id="muteBtn" type="button" title="静音 / 取消静音（M）">🔊</button>
+<div id="glow"></div>
+<div id="scene"></div>
+<div id="vignette"></div>
+
+<div id="app">
+  <section id="titleScreen" class="screen active">
+    <div class="kicker">昆仑谣 · 中华脉 · 科技脉</div>
+    <h1>电脉<em>·</em>昆仑守灯人</h1>
+    <p class="subtitle">从先民观磁，到新能源的远方</p>
+    <p class="intro">
+      2026年，昆仑数字文脉馆开馆前夜，一场风暴切断了电源。<br>
+      黎明之前，守灯人要点亮馆内第一盏灯。
+    </p>
+    <div class="btns">
+      <button id="startBtn">触碰司南，踏入电脉记忆</button>
+      <button id="demoBtn" class="ghost">演示模式</button>
+    </div>
+    <p class="tip">点击 / 空格继续 · 建议全屏浏览 · M 静音 · 交互叙事原型 v0.1</p>
+  </section>
+
+  <section id="storyScreen" class="screen">
+    <div class="topbar">
+      <div id="chapterLabel">第一章</div>
+      <div id="progress"><span id="progressBar"></span></div>
+      <div id="demoBadge">演示中</div>
+    </div>
+    <div class="stage">
+      <div class="bamboo" aria-hidden="true">
+        <span>磁</span><span>电</span><span>火</span><span>网</span><span>储</span><span>行</span>
+      </div>
+      <div class="textbox" id="textbox">
+        <div class="chapter-title" id="chapterTitle"></div>
+        <div class="story-text" id="storyText"></div>
+        <div class="choices" id="choices"></div>
+        <div class="continue-hint hidden" id="continueHint">点击继续 ▸</div>
+      </div>
+    </div>
+    <div class="bottombar">
+      <button class="small" id="restartBtn">重新开始</button>
+      <button class="small" id="exitDemoBtn">退出演示（Esc）</button>
+    </div>
+  </section>
+</div>
+<div id="cursor"></div>
+
+<script>
+// ============================================================
+// 1. 基础元素
+// ============================================================
+const canvas = document.getElementById('bg');
+const ctx = canvas.getContext('2d');
+const glow = document.getElementById('glow');
+const titleScreen = document.getElementById('titleScreen');
+const storyScreen = document.getElementById('storyScreen');
+const chapterLabel = document.getElementById('chapterLabel');
+const chapterTitle = document.getElementById('chapterTitle');
+const storyText = document.getElementById('storyText');
+const choices = document.getElementById('choices');
+const continueHint = document.getElementById('continueHint');
+const progressBar = document.getElementById('progressBar');
+const demoBadge = document.getElementById('demoBadge');
+const textbox = document.getElementById('textbox');
+const cursorEl = document.getElementById('cursor');
+const scene = document.getElementById('scene');
+
+// ---- 自定义光标：手动模式下跟随鼠标，外观和演示模式同一个光点 ----
+const finePointer = !!(window.matchMedia && window.matchMedia('(pointer:fine)').matches);
+let mouseX = window.innerWidth * 0.5;
+let mouseY = window.innerHeight * 0.5;
+
+function showCustomCursor(x, y){
+  if(!finePointer || demo) return;
+  document.body.classList.add('cursor-custom');
+  cursorEl.style.transition = 'left .06s linear, top .06s linear';
+  cursorEl.style.left = x + 'px';
+  cursorEl.style.top = y + 'px';
+  cursorEl.style.opacity = '1';
+}
+
+if(finePointer){
+  document.addEventListener('mousemove', function(e){
+    mouseX = e.clientX;
+    mouseY = e.clientY;
+    showCustomCursor(mouseX, mouseY);
+    const hit = e.target.closest ? e.target.closest('button, .choice, a') : null;
+    if(!demo) cursorEl.classList.toggle('hover', !!hit);
+  });
+  document.addEventListener('mousedown', function(){
+    if(!demo) cursorEl.classList.add('press');
+  });
+  document.addEventListener('mouseup', function(){
+    if(!demo) cursorEl.classList.remove('press');
+  });
+  document.addEventListener('mouseleave', function(){
+    if(!demo) cursorEl.style.opacity = '0';
+  });
+}
+
+// ============================================================
+// 2. 图片总表（新手改这里）
+// ============================================================
+const IMAGE_FILES = {
+  ch1:'scene1.jpg',  // 第一章主图（观磁·司南）
+  ch2:'scene2.jpg',  // 第二章主图（电磁·实验室）
+  ch3:'scene3.jpg',  // 第三章主图（火电·第一座电厂）
+  ch4:'scene4.jpg',  // 第四章主图（电网·多元协同）
+  ch5:'scene5.jpg',  // 第五章主图（储能·新能源汽车）
+
+  c1_bianxiang:'',   // 观磁·辨向
+  c1_jilu:'',        // 观磁·记录
+  c1_jisi:'',        // 观磁·祭祀
+
+  c2_diansheng:'',   // 电磁·电生磁
+  c2_cisheng:'',     // 电磁·磁生电
+
+  c3_liang:'',       // 火电·先点亮城市
+  c3_zhi:'',         // 火电·先治理烟尘
+
+  c4_feng:'',        // 电网·风电为主
+  c4_chao:'',        // 电网·潮汐为主
+  c4_huo:'',         // 电网·火电托底
+
+  c5_kuai:'',        // 储能·快充优先
+  c5_hang:'',        // 储能·续航优先
+  c5_shou:''         // 储能·循环寿命优先
+};
+
+// 三个结局画像（循环视频）
+// clean=清电入脉 / resilient=风雨不熄 / stable=灯火长明
+const PORTRAIT_MEDIA = { clean:'image1.mp4', resilient:'image2.mp4', stable:'image3.mp4' };
+
+// ============================================================
+// 3. 故事内容（新手主要改这里）
+//    每个 {} 就是“一屏文字”，改 text 里的中文即可。
+//    mood 控制背景色调：bronze / cyan / fire / grid / blue / ending
+// ============================================================
+const script = [
+  // ---- 第一章：观磁 · 司南 ----
+  { ch:'第一章', title:'第一章 · 观磁 · 司南', mood:'bronze', imgKey:'ch1',
+    text:'电脉记忆，从先民仰望天地的第一次注视开始。' },
+  { ch:'第一章', title:'第一章 · 观磁 · 司南', mood:'bronze',
+    text:'先民俯察大地，拾起一块黑色的石头。\n它不发光，却能指向远方。' },
+  { ch:'第一章', title:'第一章 · 观磁 · 司南', mood:'bronze',
+    text:'他们把磁石放进木盘，让勺柄缓缓指向南方。\n司南，就此诞生。' },
+  { ch:'第一章', title:'第一章 · 观磁 · 司南', mood:'bronze',
+    text:'方向，不再只靠猜测。\n先民第一次在混沌之中，摸到了秩序。' },
+  { ch:'第一章', title:'第一章 · 观磁 · 司南', mood:'bronze', voice:true,
+    text:'先民喃喃低语：\n「它指向南方，是不是也能指向家的方向？」' },
+  { ch:'第一章', title:'第一章 · 观磁 · 司南', mood:'bronze',
+    text:'先民面前，磁石第一次指向远方——\n你会用它来……',
+    choice:'c1' },
+
+  { ch:'', title:'', mood:'cyan', transition:true,
+    text:'磁石指向远方，\n而先民的目光，投向了更深的地方。' },
+
+  // ---- 第二章：电磁 · 实验室 ----
+  { ch:'第二章', title:'第二章 · 电磁 · 实验室', mood:'cyan', imgKey:'ch2',
+    text:'记忆推进到两百年前。\n一条导线，一枚磁针，一场等待验证的实验。' },
+  { ch:'第二章', title:'第二章 · 电磁 · 实验室', mood:'cyan',
+    text:'电与磁之间，藏着两条线索。\n你会先验证哪一步？',
+    choice:'c2' },
+  { ch:'第二章', title:'第二章 · 电磁 · 实验室', mood:'cyan',
+    text:'另一半很快也被验证。\n电与磁，原来是一体两面。' },
+  { ch:'第二章', title:'第二章 · 电磁 · 实验室', mood:'cyan', voice:true,
+    text:'记忆里有个声音说：\n「让磁动起来的，是电；让电生出来的，是磁。」' },
+  { ch:'第二章', title:'第二章 · 电磁 · 实验室', mood:'cyan',
+    text:'人类终于读懂了电磁的语言。\n一个由电场与磁场共同运转的时代，悄然开启。' },
+
+  { ch:'', title:'', mood:'fire', transition:true,
+    text:'电与磁一旦被读懂，\n人类便开始寻找更大的力量。' },
+
+  // ---- 第三章：火电 · 第一座电厂 ----
+  { ch:'第三章', title:'第三章 · 火电 · 第一座电厂', mood:'fire', imgKey:'ch3',
+    text:'蒸汽推着转子转动，第一座电厂点亮了城市。\n电，第一次走向了规模化。' },
+  { ch:'第三章', title:'第三章 · 火电 · 第一座电厂', mood:'fire',
+    text:'但炉火也把烟尘留在了天空。\n灯光越亮，那道灰线就越长。' },
+  { ch:'第三章', title:'第三章 · 火电 · 第一座电厂', mood:'fire', voice:true,
+    text:'守灯人望向天空：\n「火点亮了城市，也在天空留下痕迹。」' },
+  { ch:'第三章', title:'第三章 · 火电 · 第一座电厂', mood:'fire',
+    text:'轮到你了，守灯人。\n城市在黑暗中等待，你选择……',
+    choice:'c3' },
+
+  { ch:'', title:'', mood:'grid', transition:true,
+    text:'单座电厂，撑不起一座城。\n人们把电，连成了网。' },
+
+  // ---- 第四章：电网 · 多元协同 ----
+  { ch:'第四章', title:'第四章 · 电网 · 多元协同', mood:'grid', imgKey:'ch4',
+    text:'后来，电网把无数机组连成一体。\n风、潮汐、火电，在同一张网里寻找平衡。' },
+  { ch:'第四章', title:'第四章 · 电网 · 多元协同', mood:'grid',
+    text:'特高压把电送过千山。\n三峡的水、高原的风、海边的潮汐，都在同一张网里。' },
+  { ch:'第四章', title:'第四章 · 电网 · 多元协同', mood:'grid', voice:true,
+    text:'守灯人默念：\n「风与潮汐，正把自然之力重新送进电网。」' },
+  { ch:'第四章', title:'第四章 · 电网 · 多元协同', mood:'grid',
+    text:'风暴将至，电网需要更多的电。\n你优先把哪一股能量送入昆仑？',
+    choice:'c4' },
+
+  { ch:'', title:'', mood:'blue', transition:true,
+    text:'电网把光送到远方。\n接下来，电要学会被储存。' },
+
+  // ---- 第五章：储能 · 新能源汽车 ----
+  { ch:'第五章', title:'第五章 · 储能 · 新能源汽车', mood:'blue', imgKey:'ch5',
+    text:'电来得快，也走得快。\n它几乎在发电的同一瞬间，就被用掉了。' },
+  { ch:'第五章', title:'第五章 · 储能 · 新能源汽车', mood:'blue',
+    text:'于是人们把电「翻译」成化学能，藏进电芯。\n充电时，锂离子游向负极；放电时，又游回正极。' },
+  { ch:'第五章', title:'第五章 · 储能 · 新能源汽车', mood:'blue',
+    text:'一来一回，电就被存了起来。\n一颗电芯，装下了可以随身携带的光。' },
+  { ch:'第五章', title:'第五章 · 储能 · 新能源汽车', mood:'blue', voice:true,
+    text:'守灯人轻抚电芯：\n「电被储存起来，等待下一次点亮。」' },
+  { ch:'第五章', title:'第五章 · 储能 · 新能源汽车', mood:'blue',
+    text:'车轮上的电机开始转动。\n交通，也在一点点告别燃油。' },
+  { ch:'第五章', title:'第五章 · 储能 · 新能源汽车', mood:'blue',
+    text:'如果由你设计这颗电池，\n你更在意什么？',
+    choice:'c5' },
+
+  // ---- 结局 ----
+  { ch:'结局', title:'能源画像', mood:'ending',
+    text:'你走完了整条电脉。\n现在，看看你的选择为昆仑留下了什么。',
+    portrait:true, delay:9000 },
+  { ch:'结局', title:'三种能源画像', mood:'ending',
+    text:'同样的电脉，三种不同的走法。\n每一种，都通向一片灯火。',
+    gallery:true, delay:9000 },
+  { ch:'结局', title:'结局 · 昆仑守灯人', mood:'ending',
+    text:'你点亮了昆仑的第一盏灯。\n窗外，风暴已经停了。',
+    final:true }
+];
+
+// ============================================================
+// 4. 选项与属性增减（新手改这里）
+// ============================================================
+const choiceDefs = {
+  c1: {
+    options:[
+      { key:'bianxiang', label:'辨向', desc:'辨明天地的秩序' },
+      { key:'jilu', label:'记录', desc:'记下天象与历法' },
+      { key:'jisi', label:'祭祀', desc:'献给山川神明' }
+    ],
+    branches:{
+      bianxiang:{ beats:[{ ch:'第一章', title:'第一章 · 观磁 · 司南', mood:'bronze', text:'先民以磁石辨向，\n也在辨认天地的秩序。电脉，就从这一次仰望开始。' }] },
+      jilu:{ beats:[{ ch:'第一章', title:'第一章 · 观磁 · 司南', mood:'bronze', text:'先民把磁石的指向刻进竹简。\n秩序，原来也可以被文字记住。' }] },
+      jisi:{ beats:[{ ch:'第一章', title:'第一章 · 观磁 · 司南', mood:'bronze', text:'先民把磁石献给了山川。\n而山川，终将把这份好奇还给人间。' }] }
+    }
+  },
+  c2: {
+    options:[
+      { key:'diansheng', label:'电生磁', desc:'电流让磁针偏转' },
+      { key:'cisheng', label:'磁生电', desc:'磁铁让线圈生电' }
+    ],
+    branches:{
+      diansheng:{ beats:[{ ch:'第二章', title:'第二章 · 电磁 · 实验室', mood:'cyan', text:'你让电流通过导线。\n旁边的磁针轻轻偏转——电，原来可以生磁。' }] },
+      cisheng:{ beats:[{ ch:'第二章', title:'第二章 · 电磁 · 实验室', mood:'cyan', text:'你让磁铁穿过线圈。\n导线里涌出电流——磁，原来可以生电。' }] }
+    }
+  },
+  c3: {
+    options:[
+      { key:'liang', label:'先点亮城市', desc:'稳定 +20 / 清洁 -15', score:{ S:20, C:-15 } },
+      { key:'zhi', label:'先治理烟尘', desc:'清洁 +20 / 稳定 -10', score:{ C:20, S:-10 } }
+    ],
+    branches:{
+      liang:{ beats:[{ ch:'第三章', title:'第三章 · 火电 · 第一座电厂', mood:'fire', text:'你选择先点亮城市。\n灯火一夜之间蔓延，天空也多了一道灰。' }] },
+      zhi:{ beats:[{ ch:'第三章', title:'第三章 · 火电 · 第一座电厂', mood:'fire', text:'你选择先治理烟尘。\n城市亮得慢了些，但清晨的天空更干净。' }] }
+    }
+  },
+  c4: {
+    options:[
+      { key:'feng', label:'风电为主', desc:'清洁 +15 / 稳定 -10', score:{ C:15, S:-10 } },
+      { key:'chao', label:'潮汐为主', desc:'韧性 +15 / 稳定 -5', score:{ R:15, S:-5 } },
+      { key:'huo', label:'火电托底', desc:'稳定 +20 / 清洁 -15', score:{ S:20, C:-15 } }
+    ],
+    branches:{
+      feng:{ beats:[{ ch:'第四章', title:'第四章 · 电网 · 多元协同', mood:'grid', text:'风机在山脊上转起。\n风不总是来，但来的时候，很干净。' }] },
+      chao:{ beats:[{ ch:'第四章', title:'第四章 · 电网 · 多元协同', mood:'grid', text:'潮汐按着月亮的节奏涨落。\n它不猛烈，却从不错过。' }] },
+      huo:{ beats:[{ ch:'第四章', title:'第四章 · 电网 · 多元协同', mood:'grid', text:'火电再次托住了底线。\n灯很稳，烟囱也依旧醒着。' }] }
+    }
+  },
+  c5: {
+    options:[
+      { key:'kuai', label:'快充优先', desc:'韧性 +15', score:{ R:15 } },
+      { key:'hang', label:'续航优先', desc:'稳定 +15', score:{ S:15 } },
+      { key:'shou', label:'循环寿命优先', desc:'清洁 +15', score:{ C:15 } }
+    ],
+    branches:{
+      kuai:{ beats:[{ ch:'第五章', title:'第五章 · 储能 · 新能源汽车', mood:'blue', text:'充电快一点，出行就少一点等待。\n电，变得更随时可用。' }] },
+      hang:{ beats:[{ ch:'第五章', title:'第五章 · 储能 · 新能源汽车', mood:'blue', text:'一次跑得更远，路就敢再长一点。\n电，让远方不再遥远。' }] },
+      shou:{ beats:[{ ch:'第五章', title:'第五章 · 储能 · 新能源汽车', mood:'blue', text:'寿命更长，废弃就更少。\n电，懂得细水长流。' }] }
+    }
+  }
+};
+
+// 演示模式自动选择的分支（当前会走向“清洁”最高）
+const demoPick = { c1:'bianxiang', c2:'diansheng', c3:'zhi', c4:'feng', c5:'shou' };
+
+// ============================================================
+// 5. 运行状态
+// ============================================================
+let playlist = [];
+let index = 0;
+let score = { S:50, C:50, R:50 };
+let demo = false;
+const AUTO_DELAY = 4500;      // 演示模式每屏停留时间（毫秒），数字越大越慢
+const CHOICE_DELAY = 2000;    // 选择出现后停顿的时间（毫秒），约 2 秒
+let demoTimer = null;
+let typingTimer = null;
+let typing = false;
+let currentChars = [];
+let charIndex = 0;
+let currentDone = null;
+let choicesVisible = false;
+
+const moods = {
+  bronze:'radial-gradient(circle at 30% 25%, rgba(184,115,51,.26), transparent 55%), radial-gradient(circle at 70% 75%, rgba(40,80,110,.22), transparent 60%)',
+  cyan:'radial-gradient(circle at 55% 35%, rgba(70,160,210,.22), transparent 58%), radial-gradient(circle at 25% 75%, rgba(216,180,90,.1), transparent 60%)',
+  fire:'radial-gradient(circle at 50% 30%, rgba(220,120,50,.24), transparent 58%), radial-gradient(circle at 30% 75%, rgba(40,80,110,.2), transparent 60%)',
+  grid:'radial-gradient(circle at 45% 40%, rgba(70,200,140,.2), transparent 58%), radial-gradient(circle at 70% 75%, rgba(216,180,90,.12), transparent 60%)',
+  blue:'radial-gradient(circle at 55% 45%, rgba(80,150,255,.22), transparent 58%), radial-gradient(circle at 25% 75%, rgba(70,200,180,.12), transparent 60%)',
+  ending:'radial-gradient(circle at 50% 55%, rgba(216,180,90,.2), transparent 62%), radial-gradient(circle at 50% 90%, rgba(70,140,180,.18), transparent 60%)'
+};
+function setMood(name){
+  document.body.dataset.mood = name;
+  glow.style.background = moods[name] || moods.bronze;
+}
+
+// 全屏场景图：淡入淡出 + 缓慢推拉，让写实照片融入深色底
+let sceneSrc = '';
+function setScene(src){
+  src = src || '';
+  if(src === sceneSrc) return;
+  sceneSrc = src;
+  const old = scene.querySelector('img, video');
+  if(!src){
+    if(old){ old.classList.remove('show'); setTimeout(function(){ old.remove(); }, 1100); }
+    scene.classList.remove('hasimg');
+    return;
+  }
+  const isVideo = /\.(mp4|webm|mov)$/i.test(src);
+  const el = document.createElement(isVideo ? 'video' : 'img');
+  el.src = src;
+  if(isVideo){
+    el.autoplay = true; el.loop = true; el.muted = true; el.playsInline = true;
+  } else {
+    el.alt = '';
+    el.className = 'kenburns';
+  }
+  scene.appendChild(el);
+  scene.classList.add('hasimg');
+  const show = function(){ el.classList.add('show'); };
+  if(isVideo){ show(); }
+  else if(el.complete){ show(); }
+  else { el.onload = show; }
+  if(old){ old.classList.remove('show'); setTimeout(function(){ old.remove(); }, 1100); }
+}
+
+// 根据扩展名生成图片或循环视频
+function makeMedia(src, alt){
+  if(/\.(mp4|webm|mov)$/i.test(src || '')){
+    const v = document.createElement('video');
+    v.src = src;
+    v.autoplay = true;
+    v.loop = true;
+    v.muted = true;
+    v.playsInline = true;
+    return v;
+  }
+  const img = document.createElement('img');
+  img.src = src;
+  img.alt = alt || '';
+  return img;
+}
+
+// ============================================================
+// 6. 打字机效果
+// ============================================================
+function typeText(text, done){
+  clearInterval(typingTimer);
+  clearTimeout(demoTimer);
+  typing = true;
+  currentChars = Array.from(text);
+  charIndex = 0;
+  currentDone = done;
+  storyText.textContent = '';
+  continueHint.classList.add('hidden');
+  if(currentChars.length === 0){ finishTyping(); return; }
+  const speed = demo ? 120 : 125;   // 字幕生成速度（毫秒/字），数字越大越慢
+  typingTimer = setInterval(function(){
+    if(charIndex >= currentChars.length){ finishTyping(); return; }
+    storyText.textContent += currentChars[charIndex];
+    charIndex++;
+    textbox.scrollTop = textbox.scrollHeight;
+    if(charIndex >= currentChars.length) finishTyping();
+  }, speed);
+}
+function finishTyping(){
+  if(!typing) return;
+  clearInterval(typingTimer);
+  typing = false;
+  storyText.textContent = currentChars.join('');
+  textbox.scrollTop = textbox.scrollHeight;
+  if(currentDone) currentDone();
+}
+function revealAll(){
+  if(!typing) return false;
+  clearInterval(typingTimer);
+  typing = false;
+  storyText.textContent = currentChars.join('');
+  textbox.scrollTop = textbox.scrollHeight;
+  if(currentDone) currentDone();
+  return true;
+}
+
+// ============================================================
+// 7. 播放流程
+// ============================================================
+function startStory(isDemo){
+  clearTimeout(demoTimer);
+  clearInterval(typingTimer);
+  startBgm();
+  demo = !!isDemo;
+  document.body.classList.toggle('demo', demo);
+  demoBadge.textContent = '演示中';
+  demoBadge.classList.remove('ended');
+  cursorEl.style.opacity = '0';
+  cursorEl.classList.remove('press');
+
+  titleScreen.classList.remove('active');
+  storyScreen.classList.add('active');
+
+  playlist = script.slice();
+  index = 0;
+  score = { S:50, C:50, R:50 };
+  choicesVisible = false;
+  choices.innerHTML = '';
+  setScene('');
+  renderBeat();
+  if(!demo) showCustomCursor(mouseX, mouseY);
+}
+
+function renderBeat(){
+  clearTimeout(demoTimer);
+  choicesVisible = false;
+  choices.innerHTML = '';
+  continueHint.classList.add('hidden');
+  cursorEl.style.opacity = '0';
+  cursorEl.classList.remove('press');
+  textbox.classList.remove('portrait-mode');
+
+  const beat = playlist[index];
+  if(!beat) return;
+
+  if(beat.imgKey && IMAGE_FILES[beat.imgKey]){ setScene(IMAGE_FILES[beat.imgKey]); }
+
+  chapterLabel.textContent = beat.ch || '';
+  chapterTitle.textContent = beat.title || '';
+  storyText.className = 'story-text' + (beat.transition ? ' transition' : '') + (beat.voice ? ' voice' : '');
+  setMood(beat.mood || 'bronze');
+
+  const total = Math.max(1, playlist.length - 1);
+  progressBar.style.width = Math.round(index / total * 100) + '%';
+
+  textbox.classList.remove('beat');
+  void textbox.offsetWidth;
+  textbox.classList.add('beat');
+
+  typeText(beat.text, onBeatTyped);
+}
+
+function onBeatTyped(){
+  const beat = playlist[index];
+  if(!beat) return;
+  if(beat.choice){ showChoices(); return; }
+  if(beat.portrait){ showPortrait(); return; }
+  if(beat.gallery){ showGallery(); return; }
+  if(beat.final){ showFinal(); return; }
+  continueHint.classList.remove('hidden');
+  if(demo) scheduleAdvance(beat.delay || AUTO_DELAY);
+}
+
+function scheduleAdvance(ms){
+  clearTimeout(demoTimer);
+  if(!demo) return;
+  demoTimer = setTimeout(function(){ advance(); }, ms);
+}
+
+function advance(){
+  if(typing){ revealAll(); return; }
+  if(choicesVisible) return;
+  clearTimeout(demoTimer);
+  if(index < playlist.length - 1){ index++; renderBeat(); }
+}
+
+function showChoices(){
+  choicesVisible = true;
+  continueHint.classList.add('hidden');
+  choices.innerHTML = '';
+
+  const beat = playlist[index];
+  const def = choiceDefs[beat.choice];
+  const btnMap = {};
+
+  def.options.forEach(function(o){
+    const b = document.createElement('button');
+    b.className = 'choice';
+    b.innerHTML = '<strong>' + o.label + '</strong><small>' + o.desc + '</small>';
+    b.onclick = function(e){ e.stopPropagation(); choose(beat.choice, o.key); };
+    choices.appendChild(b);
+    btnMap[o.key] = b;
+  });
+
+  if(demo){
+    const pick = demoPick[beat.choice] || def.options[0].key;
+    const picked = def.options.find(function(o){ return o.key === pick; }) || def.options[0];
+    const note = document.createElement('div');
+    note.className = 'auto-note';
+    note.textContent = '演示模式将自动选择「' + picked.label + '」';
+    choices.appendChild(note);
+    demoTimer = setTimeout(function(){
+      demoClick(btnMap[pick], function(){ choose(beat.choice, pick); });
+    }, CHOICE_DELAY);
+  }
+}
+
+function choose(choiceId, key){
+  clearTimeout(demoTimer);
+  if(!choicesVisible) return;
+  choicesVisible = false;
+
+  const def = choiceDefs[choiceId];
+  const opt = def.options.find(function(o){ return o.key === key; });
+  if(opt && opt.score){
+    score.S += opt.score.S || 0;
+    score.C += opt.score.C || 0;
+    score.R += opt.score.R || 0;
+  }
+
+  const autoImg = IMAGE_FILES[choiceId + '_' + key];
+  if(autoImg){ setScene(autoImg); }
+
+  const insertStart = index + 1;
+  playlist = playlist.slice(0, insertStart)
+    .concat(def.branches[key].beats, playlist.slice(insertStart));
+  index = insertStart;
+  renderBeat();
+}
+
+function archetype(){
+  if(score.C >= score.S && score.C >= score.R){
+    return { key:'clean', title:'清电入脉 · 文脉不熄', desc:'你更在意天空与河流，让光变得更清、更轻。' };
+  }
+  if(score.R >= score.S && score.R >= score.C){
+    return { key:'resilient', title:'风雨不熄 · 文脉长存', desc:'你更在意电网的韧劲，让光在风暴里也不曾熄灭。' };
+  }
+  return { key:'stable', title:'灯火长明 · 文脉不熄', desc:'你更在意稳定的电力，让每一盏灯都始终亮着。' };
+}
+
+function showPortrait(){
+  continueHint.classList.add('hidden');
+  choices.innerHTML = '';
+  const a = archetype();
+  textbox.classList.add('portrait-mode');
+
+  const wrap = document.createElement('div');
+  wrap.className = 'portrait';
+
+  if(PORTRAIT_MEDIA[a.key]){ setScene(PORTRAIT_MEDIA[a.key]); }
+
+  const rows = [
+    { label:'稳定', v: score.S, color:'#ffd27a' },
+    { label:'清洁', v: score.C, color:'#7ce0a8' },
+    { label:'韧性', v: score.R, color:'#7fb5ff' }
+  ];
+  rows.forEach(function(r){
+    const row = document.createElement('div');
+    row.className = 'bar-row';
+    row.innerHTML = '<span class="bar-label">' + r.label + '</span><span class="bar-track"></span>';
+    const fill = document.createElement('i');
+    fill.className = 'bar-fill';
+    fill.style.background = r.color;
+    row.querySelector('.bar-track').appendChild(fill);
+    const val = document.createElement('span');
+    val.className = 'bar-val';
+    val.textContent = '0';
+    row.appendChild(val);
+    wrap.appendChild(row);
+    r.fill = fill; r.el = val;
+  });
+
+  const title = document.createElement('div');
+  title.className = 'portrait-title';
+  title.textContent = a.title;
+  const desc = document.createElement('div');
+  desc.className = 'portrait-desc';
+  desc.textContent = a.desc;
+  wrap.appendChild(title);
+  wrap.appendChild(desc);
+  choices.appendChild(wrap);
+
+  setTimeout(function(){
+    rows.forEach(function(r){
+      r.fill.style.width = Math.max(3, Math.min(100, r.v)) + '%';
+      animateValue(r.el, r.v);
+    });
+  }, 350);
+
+  continueHint.classList.remove('hidden');
+  if(demo) scheduleAdvance(9000);
+}
+
+function showGallery(){
+  continueHint.classList.add('hidden');
+  choices.innerHTML = '';
+  setScene('');
+  const chosen = archetype();
+  const cards = [
+    { key:'clean', title:'清电入脉', desc:'风与潮汐更多，天空更澄澈。' },
+    { key:'resilient', title:'风雨不熄', desc:'电网更有韧劲，风暴也吹不灭。' },
+    { key:'stable', title:'灯火长明', desc:'稳定优先，每一盏灯都亮着。' }
+  ];
+  const wrap = document.createElement('div');
+  wrap.className = 'gallery';
+  cards.forEach(function(c){
+    const card = document.createElement('div');
+    card.className = 'gallery-card' + (c.key === chosen.key ? ' current' : '');
+    card.innerHTML = '<div class="g-media"></div><div class="g-title">' + c.title + '</div><div class="g-desc">' + c.desc + '</div>';
+    const gm = card.querySelector('.g-media');
+    if(PORTRAIT_MEDIA[c.key]){
+      gm.appendChild(makeMedia(PORTRAIT_MEDIA[c.key], c.title));
+    } else {
+      gm.classList.add('empty');
+      gm.textContent = '待图';
+    }
+    wrap.appendChild(card);
+  });
+  choices.appendChild(wrap);
+  continueHint.classList.remove('hidden');
+  if(demo) scheduleAdvance(9000);
+}
+
+function showFinal(){
+  continueHint.classList.add('hidden');
+  choicesVisible = false;
+  setScene('');
+  const a = archetype();
+  choices.innerHTML =
+    '<div class="final-card">' +
+      '<div class="final-label">问 脉 完 成</div>' +
+      '<div class="final-choice">' + a.title + '</div>' +
+      '<div class="final-line">你点亮了昆仑的第一盏灯。</div>' +
+      '<div class="final-btns">' +
+        '<button id="againBtn">再问一次</button>' +
+        '<button id="backTitleBtn">返回标题</button>' +
+      '</div>' +
+    '</div>';
+  document.getElementById('againBtn').onclick = function(e){ e.stopPropagation(); startStory(false); };
+  document.getElementById('backTitleBtn').onclick = function(e){ e.stopPropagation(); goTitle(); };
+  if(demo){
+    demoBadge.textContent = '演示结束 · 按 Esc 返回';
+    demoBadge.classList.add('ended');
+  }
+}
+
+function goTitle(){
+  clearTimeout(demoTimer);
+  clearInterval(typingTimer);
+  demoStarting = false;
+  typing = false;
+  choicesVisible = false;
+  demo = false;
+  document.body.classList.remove('demo');
+  demoBadge.textContent = '演示中';
+  demoBadge.classList.remove('ended');
+  cursorEl.style.opacity = '0';
+  storyScreen.classList.remove('active');
+  titleScreen.style.display = '';
+  titleScreen.classList.add('active');
+  setScene('');
+  setMood('bronze');
+  if(!demo) showCustomCursor(mouseX, mouseY);
+}
+
+function demoClick(btn, done){
+  const r = btn.getBoundingClientRect();
+  const tx = r.left + r.width / 2;
+  const ty = r.top + r.height / 2;
+  cursorEl.style.transition = 'none';
+  cursorEl.style.opacity = '1';
+  cursorEl.style.left = '50%';
+  cursorEl.style.top = '58%';
+  cursorEl.style.transform = 'none';
+  void cursorEl.offsetWidth;
+  cursorEl.style.transition = 'left .8s cubic-bezier(.4,0,.2,1), top .8s cubic-bezier(.4,0,.2,1)';
+  cursorEl.style.left = tx + 'px';
+  cursorEl.style.top = ty + 'px';
+  setTimeout(function(){
+    cursorEl.classList.add('press');
+    setTimeout(function(){
+      cursorEl.classList.remove('press');
+      cursorEl.style.opacity = '0';
+      done();
+    }, 360);
+  }, 860);
+}
+
+function animateValue(el, target){
+  const t0 = performance.now();
+  const dur = 1100;
+  function step(now){
+    const p = Math.min(1, (now - t0) / dur);
+    const eased = 1 - (1 - p) * (1 - p);
+    el.textContent = Math.round(target * eased);
+    if(p < 1) requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+}
+
+// ============================================================
+// 8. 交互按钮
+// ============================================================
+const bgm = document.getElementById('bgm');
+const muteBtn = document.getElementById('muteBtn');
+const BGM_VOLUME = 0.35;
+let bgmStarted = false;
+let bgmMuted = false;
+
+// —— 音乐：兼容微信 / 移动端 ——
+// 1) 自动播放被拦时，任何一次点击都补播；2) 切后台回来接着放；
+// 3) 视频抢音频焦点时让出，结束后接回；4) 取消静音后恢复音量（原版会停在 0）。
+let bgmWanted = false;
+let bgmFadeTimer = null;
+
+function fadeBgmTo(target){
+  clearInterval(bgmFadeTimer);
+  const from = bgm.volume;
+  let i = 0;
+  bgmFadeTimer = setInterval(function(){
+    i++;
+    bgm.volume = Math.max(0, Math.min(1, from + (target - from) * (i / 12)));
+    if(i >= 12){ clearInterval(bgmFadeTimer); bgmFadeTimer = null; }
+  }, 60);
+}
+
+function playBgm(){
+  if(!bgmWanted) return;
+  const p = bgm.play();
+  if(p && p.catch) p.catch(function(){});   // 被浏览器拦截，等下一次手势
+}
+
+function startBgm(){
+  bgmWanted = true;
+  if(!bgmStarted){
+    bgmStarted = true;
+    bgm.muted = bgmMuted;
+    bgm.volume = 0;
+  }
+  if(bgm.paused) playBgm();
+  if(!bgmMuted) fadeBgmTo(BGM_VOLUME);
+}
+
+function toggleMute(){
+  bgmMuted = !bgmMuted;
+  bgm.muted = bgmMuted;
+  muteBtn.textContent = bgmMuted ? '🔇' : '🔊';
+  muteBtn.classList.toggle('muted', bgmMuted);
+  if(!bgmMuted){
+    bgmWanted = true;
+    if(bgm.paused) playBgm();
+    fadeBgmTo(BGM_VOLUME);
+  }
+}
+
+// 微信 / iOS 里 play() 常被拦，靠用户手势兜底补播
+['pointerdown', 'touchstart', 'click'].forEach(function(ev){
+  document.addEventListener(ev, function(){
+    if(bgmWanted && bgm.paused) playBgm();
+  }, true);
+});
+
+// 切到后台、锁屏、来电后回到页面：自动续上
+document.addEventListener('visibilitychange', function(){
+  if(!document.hidden && bgmWanted && bgm.paused) playBgm();
+});
+window.addEventListener('pageshow', function(){
+  if(bgmWanted && bgm.paused) playBgm();
+});
+
+// 结局视频播放会抢走音频焦点：先让出，结束后接回来
+document.addEventListener('play', function(e){
+  if(e.target && e.target.tagName === 'VIDEO' && bgmWanted && !bgm.paused){
+    bgm.pause();
+    bgm.dataset.resumeAfterVideo = '1';
+  }
+}, true);
+document.addEventListener('pause', function(e){
+  if(e.target && e.target.tagName === 'VIDEO' && bgm.dataset.resumeAfterVideo === '1'){
+    delete bgm.dataset.resumeAfterVideo;
+    playBgm();
+  }
+}, true);
+
+muteBtn.onclick = function(e){ e.stopPropagation(); toggleMute(); };
+
+document.getElementById('startBtn').onclick = function(){ startStory(false); };
+let demoStarting = false;
+document.getElementById('demoBtn').onclick = function(){
+  if(demoStarting) return;
+  demoStarting = true;
+  startBgm();
+  setTimeout(function(){
+    demoStarting = false;
+    startStory(true);
+  }, 3000);
+};
+document.getElementById('restartBtn').onclick = function(e){ e.stopPropagation(); startStory(false); };
+document.getElementById('exitDemoBtn').onclick = function(e){ e.stopPropagation(); goTitle(); };
+
+storyScreen.addEventListener('click', function(e){
+  if(e.target.closest('button')) return;
+  advance();
+});
+document.addEventListener('keydown', function(e){
+  if(e.key === 'm' || e.key === 'M'){ toggleMute(); }
+  if(e.code === 'Space' || e.code === 'Enter'){
+    if(storyScreen.classList.contains('active')){ e.preventDefault(); advance(); }
+  }
+  if(e.code === 'Escape'){ goTitle(); }
+});
+
+// ============================================================
+// 9. 星空粒子背景（轻量）
+// ============================================================
+let W = 0, H = 0, dots = [];
+function resize(){
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+  const count = Math.min(90, Math.floor(W / 18));
+  dots = [];
+  for(let i=0; i<count; i++){
+    dots.push({
+      x: Math.random() * W,
+      y: Math.random() * H,
+      r: Math.random() * 1.6 + 0.4,
+      vx: (Math.random() - 0.5) * 0.12,
+      vy: -Math.random() * 0.22 - 0.05,
+      a: Math.random() * 0.5 + 0.15,
+      hue: Math.random() < 0.75 ? '216,180,90' : '120,200,255'
+    });
+  }
+}
+function drawDots(){
+  ctx.clearRect(0, 0, W, H);
+  for(let i=0; i<dots.length; i++){
+    const d = dots[i];
+    d.x += d.vx;
+    d.y += d.vy;
+    if(d.y < -10){ d.y = H + 10; d.x = Math.random() * W; }
+    if(d.x < -10) d.x = W + 10;
+    if(d.x > W + 10) d.x = -10;
+    ctx.beginPath();
+    ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(' + d.hue + ',' + d.a + ')';
+    ctx.fill();
+  }
+  requestAnimationFrame(drawDots);
+}
+window.addEventListener('resize', resize);
+resize();
+drawDots();
+setMood('bronze');
+
+// 方便录屏/测试：在网址后面加 ?auto=1 会自动进入演示模式
+if(location.search.indexOf('auto=1') !== -1){
+  startStory(true);
+  titleScreen.style.display = 'none';
+  storyScreen.style.transition = 'none';
+  storyScreen.style.opacity = '1';
+}
+</script>
+</body>
+</html>
