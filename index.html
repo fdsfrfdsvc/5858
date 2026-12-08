@@ -1016,8 +1016,10 @@ function fadeBgmTo(target){
 
 function playBgm(){
   if(!bgmWanted) return;
-  const p = bgm.play();
-  if(p && p.catch) p.catch(function(){});   // 被浏览器拦截，等下一次手势
+  let p = null;
+  try { p = bgm.play(); } catch(e) { p = null; }
+  if(p && p.catch) p.catch(function(){ showMusicHint(); });
+  setTimeout(function(){ if(bgmWanted && bgm.paused) showMusicHint(); }, 1500);   // 被浏览器拦截，等下一次手势
 }
 
 function startBgm(){
@@ -1058,15 +1060,42 @@ window.addEventListener('pageshow', function(){
   if(bgmWanted && bgm.paused) playBgm();
 });
 
+// ---- 稳定音乐：微信 / iOS 兜底 ----
+let musicHintEl = null;
+
+function showMusicHint(){
+  if(musicHintEl || bgmMuted || !bgmWanted) return;
+  musicHintEl = document.createElement('div');
+  musicHintEl.id = 'musicHint';
+  musicHintEl.textContent = '♪ 轻触屏幕开启音乐';
+  musicHintEl.style.cssText = 'position:fixed;left:50%;bottom:12vh;transform:translateX(-50%);z-index:80;padding:9px 18px;border:1px solid rgba(216,180,90,.55);border-radius:4px;background:rgba(6,10,24,.9);color:#f0d58a;font-size:13px;letter-spacing:.12em;cursor:pointer;box-shadow:0 0 22px rgba(216,180,90,.18)';
+  musicHintEl.addEventListener('click', function(e){ e.stopPropagation(); playBgm(); });
+  document.body.appendChild(musicHintEl);
+}
+
+function hideMusicHint(){
+  if(musicHintEl && musicHintEl.parentNode){ musicHintEl.parentNode.removeChild(musicHintEl); }
+  musicHintEl = null;
+}
+
+bgm.addEventListener('playing', hideMusicHint);
+bgm.addEventListener('canplay', hideMusicHint);
+
+// 微信 X5：桥接就绪之后才真正允许播放
+document.addEventListener('WeixinJSBridgeReady', function(){ if(bgmWanted) playBgm(); }, false);
+
+// 打开页面就先缓冲，别等点了「开始」才下载
+try { bgm.load(); } catch(e) {}
+
 // 结局视频播放会抢走音频焦点：先让出，结束后接回来
 document.addEventListener('play', function(e){
-  if(e.target && e.target.tagName === 'VIDEO' && bgmWanted && !bgm.paused){
+  if(e.target && e.target.tagName === 'VIDEO' && !e.target.muted && bgmWanted && !bgm.paused){
     bgm.pause();
     bgm.dataset.resumeAfterVideo = '1';
   }
 }, true);
 document.addEventListener('pause', function(e){
-  if(e.target && e.target.tagName === 'VIDEO' && bgm.dataset.resumeAfterVideo === '1'){
+  if(e.target && e.target.tagName === 'VIDEO' && !e.target.muted && bgm.dataset.resumeAfterVideo === '1'){
     delete bgm.dataset.resumeAfterVideo;
     playBgm();
   }
