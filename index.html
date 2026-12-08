@@ -1079,6 +1079,59 @@ function hideMusicHint(){
 }
 
 bgm.addEventListener('playing', hideMusicHint);
+
+// ---- 播放守夜人：被系统掐掉 / 缓冲卡死时自动拉回 ----
+let bgmLastPos = 0;
+let bgmLastMove = Date.now();
+let bgmResumeAt = -1;
+
+bgm.addEventListener('loadedmetadata', function(){
+  if(bgmResumeAt >= 0){
+    try { bgm.currentTime = bgmResumeAt; } catch(e) {}
+    bgmResumeAt = -1;
+  }
+});
+
+function bgmWatchdog(){
+  if(!bgmWanted || bgmMuted || document.hidden) return;
+  const now = Date.now();
+  if(bgm.paused){
+    playBgm();
+    bgmLastMove = now;
+    return;
+  }
+  if(bgm.currentTime - bgmLastPos > 0.15){
+    bgmLastPos = bgm.currentTime;
+    bgmLastMove = now;
+    return;
+  }
+  if(now - bgmLastMove > 6000){
+    bgmResumeAt = bgm.currentTime;      // 卡死：重新拉流并从原位继续
+    try { bgm.load(); } catch(e) {}
+    playBgm();
+    bgmLastMove = now;
+  }
+}
+setInterval(bgmWatchdog, 2000);
+
+// 调试：网址后加 ?dbg=1 会显示播放状态
+if(location.search.indexOf('dbg=1') !== -1){
+  const dbgEl = document.createElement('div');
+  dbgEl.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:99;padding:6px 10px;background:rgba(0,0,0,.75);color:#8f8;font:11px/1.5 monospace;border-radius:3px;max-width:92vw;word-break:break-all';
+  document.body.appendChild(dbgEl);
+  setInterval(function(){
+    let buf = 0;
+    try { if(bgm.buffered.length) buf = bgm.buffered.end(bgm.buffered.length - 1); } catch(e) {}
+    dbgEl.textContent = (bgm.paused ? 'PAUSED' : 'PLAYING')
+      + ' t=' + bgm.currentTime.toFixed(1)
+      + ' buf=' + buf.toFixed(1)
+      + ' rs=' + bgm.readyState
+      + ' ns=' + bgm.networkState
+      + ' wanted=' + bgmWanted
+      + ' muted=' + bgmMuted
+      + ' net=' + (navigator.connection ? navigator.connection.effectiveType : '?');
+  }, 500);
+}
 bgm.addEventListener('canplay', hideMusicHint);
 
 // 微信 X5：桥接就绪之后才真正允许播放
