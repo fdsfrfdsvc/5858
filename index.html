@@ -1029,7 +1029,7 @@ function startBgm(){
     bgm.muted = bgmMuted;
     bgm.volume = 0;
   }
-  if(bgm.paused) playBgm();
+  bgmGatePlay();
   if(!bgmMuted) fadeBgmTo(BGM_VOLUME);
 }
 
@@ -1063,11 +1063,12 @@ window.addEventListener('pageshow', function(){
 // ---- 稳定音乐：微信 / iOS 兜底 ----
 let musicHintEl = null;
 
-function showMusicHint(){
-  if(musicHintEl || bgmMuted || !bgmWanted) return;
+function showMusicHint(text){
+  if(musicHintEl){ if(text) musicHintEl.textContent = text; return; }
+  if(bgmMuted || !bgmWanted) return;
   musicHintEl = document.createElement('div');
   musicHintEl.id = 'musicHint';
-  musicHintEl.textContent = '♪ 轻触屏幕开启音乐';
+  musicHintEl.textContent = text || '♪ 轻触屏幕开启音乐';
   musicHintEl.style.cssText = 'position:fixed;left:50%;bottom:12vh;transform:translateX(-50%);z-index:80;padding:9px 18px;border:1px solid rgba(216,180,90,.55);border-radius:4px;background:rgba(6,10,24,.9);color:#f0d58a;font-size:13px;letter-spacing:.12em;cursor:pointer;box-shadow:0 0 22px rgba(216,180,90,.18)';
   musicHintEl.addEventListener('click', function(e){ e.stopPropagation(); playBgm(); });
   document.body.appendChild(musicHintEl);
@@ -1113,6 +1114,41 @@ function bgmWatchdog(){
   }
 }
 setInterval(bgmWatchdog, 2000);
+
+// ---- 起播门槛：先攒够缓冲，避免一开就卡 ----
+let bgmGateTimer = null;
+
+function bgmAhead(){
+  try{
+    const t = bgm.currentTime;
+    for(let i = 0; i < bgm.buffered.length; i++){
+      if(bgm.buffered.start(i) <= t + 0.4 && t <= bgm.buffered.end(i)){
+        return bgm.buffered.end(i) - t;
+      }
+    }
+    if(bgm.buffered.length) return bgm.buffered.end(bgm.buffered.length - 1) - t;
+  }catch(e){}
+  return 0;
+}
+
+function bgmGatePlay(){
+  if(!bgmWanted || bgmMuted) return;
+  if(!bgm.paused) return;
+  clearInterval(bgmGateTimer);
+  const t0 = Date.now();
+  bgmGateTimer = setInterval(function(){
+    if(!bgmWanted){ clearInterval(bgmGateTimer); return; }
+    if(!bgm.paused){ clearInterval(bgmGateTimer); hideMusicHint(); return; }
+    const ahead = bgmAhead();
+    const waited = Date.now() - t0;
+    if(ahead >= 12 || waited > 12000){
+      clearInterval(bgmGateTimer);
+      playBgm();
+      return;
+    }
+    if(waited > 600) showMusicHint('♪ 音乐加载中…');
+  }, 400);
+}
 
 // 调试：网址后加 ?dbg=1 会显示播放状态
 if(location.search.indexOf('dbg=1') !== -1){
